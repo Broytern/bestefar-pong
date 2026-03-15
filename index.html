@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pensjonist Pong - For Bestefar på 75</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+        }
+
+        .container {
+            text-align: center;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            color: #fff;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            color: #aaa;
+            margin-bottom: 20px;
+            font-size: 1.1em;
+        }
+
+        canvas {
+            display: block;
+            background: #000;
+            border: 3px solid #667eea;
+            border-radius: 10px;
+            margin: 20px 0;
+            box-shadow: 0 0 20px rgba(102, 126, 234, 0.5);
+        }
+
+        .score {
+            color: #fff;
+            font-size: 1.5em;
+            margin: 20px 0;
+        }
+
+        .instructions {
+            color: #aaa;
+            font-size: 1em;
+            margin: 20px 0;
+            line-height: 1.6;
+        }
+
+        .controls {
+            color: #bbb;
+            margin: 20px 0;
+            font-size: 0.95em;
+        }
+
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.1em;
+            border-radius: 8px;
+            cursor: pointer;
+            margin: 10px 5px;
+            transition: all 0.3s ease;
+        }
+
+        button:hover {
+            background: #764ba2;
+            transform: scale(1.05);
+        }
+
+        button:active {
+            transform: scale(0.98);
+        }
+
+        .game-over {
+            color: #ff6b6b;
+            font-size: 1.3em;
+            margin: 20px 0;
+        }
+
+        .win {
+            color: #51cf66;
+            font-size: 1.3em;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Pensjonist Pong 🎮</h1>
+        <p class="subtitle">For Bestefar på 75 — Klassisk Pong med moderne stil</p>
+
+        <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+        <div class="score">
+            <div>DU: <span id="playerScore">0</span> | DATAMASKINEN: <span id="aiScore">0</span></div>
+        </div>
+
+        <div class="controls">
+            <p><strong>Bruk PILER OPPE/NEDE</strong> eller <strong>W/S</strong> for å bevege padlen din</p>
+            <p>Slå ballen bort fra datamaskinen — først til 5 poeng vinner!</p>
+        </div>
+
+        <div id="gameStatus"></div>
+
+        <div>
+            <button onclick="startGame()">Start Spill</button>
+            <button onclick="resetGame()">Omstart</button>
+        </div>
+
+        <div class="instructions">
+            <p>💡 Hint: Datamaskinen blir litt dårlig når du slår ballen raskt!</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Game objects
+        let ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 8,
+            speedX: 5,
+            speedY: 5
+        };
+
+        let player = {
+            x: 10,
+            y: canvas.height / 2 - 50,
+            width: 10,
+            height: 100,
+            speed: 6,
+            score: 0
+        };
+
+        let ai = {
+            x: canvas.width - 20,
+            y: canvas.height / 2 - 50,
+            width: 10,
+            height: 100,
+            speed: 4,
+            score: 0
+        };
+
+        let gameRunning = false;
+        let gameOver = false;
+        let winner = null;
+
+        const keys = {
+            ArrowUp: false,
+            ArrowDown: false,
+            w: false,
+            W: false,
+            s: false,
+            S: false
+        };
+
+        // Event listeners
+        document.addEventListener('keydown', (e) => {
+            if (e.key in keys) keys[e.key] = true;
+        });
+
+        document.addEventListener('keyup', (e) => {
+            if (e.key in keys) keys[e.key] = false;
+        });
+
+        function startGame() {
+            if (!gameRunning && !gameOver) {
+                gameRunning = true;
+                document.getElementById('gameStatus').innerHTML = '';
+            }
+        }
+
+        function resetGame() {
+            gameRunning = false;
+            gameOver = false;
+            winner = null;
+            player.score = 0;
+            ai.score = 0;
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = 5;
+            ball.speedY = 5;
+            document.getElementById('gameStatus').innerHTML = '';
+            document.getElementById('playerScore').textContent = '0';
+            document.getElementById('aiScore').textContent = '0';
+            draw();
+        }
+
+        function updatePlayer() {
+            if (keys['ArrowUp'] || keys['w'] || keys['W']) {
+                if (player.y > 0) player.y -= player.speed;
+            }
+            if (keys['ArrowDown'] || keys['s'] || keys['S']) {
+                if (player.y < canvas.height - player.height) player.y += player.speed;
+            }
+        }
+
+        function updateAI() {
+            const aiCenter = ai.y + ai.height / 2;
+            const difficulty = 0.7; // AI blir litt slufsete
+
+            if (aiCenter < ball.y - 35) {
+                if (ai.y < canvas.height - ai.height) ai.y += ai.speed * difficulty;
+            } else if (aiCenter > ball.y + 35) {
+                if (ai.y > 0) ai.y -= ai.speed * difficulty;
+            }
+        }
+
+        function updateBall() {
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            // Vegg collision (top/bottom)
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.speedY = -ball.speedY;
+                ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+            }
+
+            // Player paddle collision
+            if (ball.speedX < 0 &&
+                ball.x - ball.radius < player.x + player.width &&
+                ball.y > player.y &&
+                ball.y < player.y + player.height) {
+                ball.speedX = -ball.speedX;
+                ball.speedX *= 1.05; // Litt raskere
+                ball.x = player.x + player.width + ball.radius;
+            }
+
+            // AI paddle collision
+            if (ball.speedX > 0 &&
+                ball.x + ball.radius > ai.x &&
+                ball.y > ai.y &&
+                ball.y < ai.y + ai.height) {
+                ball.speedX = -ball.speedX;
+                ball.speedX *= 1.05;
+                ball.x = ai.x - ball.radius;
+            }
+
+            // Out of bounds
+            if (ball.x - ball.radius < 0) {
+                ai.score++;
+                document.getElementById('aiScore').textContent = ai.score;
+                resetBall();
+                checkWinner();
+            } else if (ball.x + ball.radius > canvas.width) {
+                player.score++;
+                document.getElementById('playerScore').textContent = player.score;
+                resetBall();
+                checkWinner();
+            }
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = (Math.random() > 0.5 ? 1 : -1) * 5;
+            ball.speedY = (Math.random() - 0.5) * 8;
+        }
+
+        function checkWinner() {
+            if (player.score >= 5) {
+                gameOver = true;
+                gameRunning = false;
+                winner = 'PLAYER';
+                document.getElementById('gameStatus').innerHTML = '<div class="win">🎉 DU VANT! Gratulerer, Bestefar! 🎉</div>';
+            } else if (ai.score >= 5) {
+                gameOver = true;
+                gameRunning = false;
+                winner = 'AI';
+                document.getElementById('gameStatus').innerHTML = '<div class="game-over">Datamaskinen vant... Prøv igjen!</div>';
+            }
+        }
+
+        function draw() {
+            // Clear canvas
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw center line
+            ctx.strokeStyle = '#667eea';
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, 0);
+            ctx.lineTo(canvas.width / 2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw paddles
+            ctx.fillStyle = '#667eea';
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+            ctx.fillRect(ai.x, ai.y, ai.width, ai.height);
+
+            // Draw ball
+            ctx.fillStyle = '#ff6b6b';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function update() {
+            if (gameRunning && !gameOver) {
+                updatePlayer();
+                updateAI();
+                updateBall();
+            }
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        // Start the game loop
+        update();
+
+        // Show initial message
+        document.getElementById('gameStatus').innerHTML = '<div style="color: #aaa; margin: 20px 0;">Klikk "Start Spill" for å begynne!</div>';
+    </script>
+</body>
+</html>
